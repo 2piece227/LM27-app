@@ -1,0 +1,129 @@
+name: APK 빌드 · 릴리스
+
+# Actions 탭 › "APK 빌드 · 릴리스" › Run workflow 로만 실행한다 (자동 실행 없음)
+#   1) 게임 레포를 읽어(고치지 않음) prepare.sh로 www/를 만들고
+#   2) 릴리스 APK를 빌드해 고정 키로 서명한 뒤
+#   3) v<버전> 프리릴리스로 올린다
+# 필요한 Secrets (Settings › Secrets and variables › Actions):
+#   LM27_KEYSTORE_B64      keystore 파일(.jks)을 base64로 바꾼 글자
+#   LM27_KEYSTORE_PASSWORD keystore 비밀번호
+#   LM27_KEY_ALIAS         키 별칭 (예: lm27)
+#   LM27_KEY_PASSWORD      키 비밀번호 (keystore 비밀번호와 같게 만들었으면 같은 값)
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: '버전 (예: 0.1.1-test). 태그는 v를 붙여 만든다'
+        required: true
+      game_ref:
+        description: '게임 레포 브랜치 · 태그 · 커밋'
+        required: true
+        default: main
+      prerelease:
+        description: '프리릴리스로 올리기'
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-apk
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      GAME_REPO: kimjaeyun091018-spec/League-maneger-27
+      VERSION: ${{ inputs.version }}
+      GAME_REF: ${{ inputs.game_ref }}
+      VCODE: ${{ github.run_number }}
+    steps:
+      - name: 입력 · Secrets 확인
+        env:
+          KS: ${{ secrets.LM27_KEYSTORE_B64 }}
+          KSP: ${{ secrets.LM27_KEYSTORE_PASSWORD }}
+          KA: ${{ secrets.LM27_KEY_ALIAS }}
+          KP: ${{ secrets.LM27_KEY_PASSWORD }}
+        run: |
+          if ! printf '%s' "$VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z.-]+)?$'; then
+            echo "::error::버전 형식이 맞지 않습니다: '$VERSION' (예: 0.1.1-test)"; exit 1; fi
+          for n in KS KSP KA KP; do
+            if [ -z "$(eval echo \"\$$n\")" ]; then
+              echo "::error::서명 키 Secrets가 비어 있습니다. LM27_KEYSTORE_B64 · LM27_KEYSTORE_PASSWORD · LM27_KEY_ALIAS · LM27_KEY_PASSWORD를 모두 넣어 주세요"; exit 1; fi
+          done
+
+      - name: 앱 레포 받기
+        uses: actions/checkout@v4
+
+      - name: 게임 레포 받기 (읽기만 함)
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ env.GAME_REPO }}
+          ref: ${{ env.GAME_REF }}
+          path: game
+          fetch-depth: 1
+          persist-credentials: false
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: Android SDK 준비
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0" > /dev/null
+          echo "sdk.dir=$ANDROID_HOME" > android/local.properties
+
+      - name: 웹 파일 준비
+        run: |
+          npm ci
+          ./prepare.sh "$GITHUB_WORKSPACE/game"
+          npx cap sync android
+
+      - name: 릴리스 APK 빌드
+        working-directory: android
+        run: LM27_VERSION_CODE=$((100 + VCODE)) LM27_VERSION_NAME="$VERSION" ./gradlew assembleRelease --no-daemon
+
+      - name: 서명
+        env:
+          KS: ${{ secrets.LM27_KEYSTORE_B64 }}
+          KSP: ${{ secrets.LM27_KEYSTORE_PASSWORD }}
+          KA: ${{ secrets.LM27_KEY_ALIAS }}
+          KP: ${{ secrets.LM27_KEY_PASSWORD }}
+        run: |
+          BT="$ANDROID_HOME/build-tools/36.0.0"
+          printf '%s' "$KS" | base64 -d > "$RUNNER_TEMP/lm27.jks"
+          OUT="LM27-${VERSION}.apk"
+          "$BT/apksigner" sign --ks "$RUNNER_TEMP/lm27.jks" --ks-pass env:KSP --ks-key-alias "$KA" --key-pass env:KP \
+            --out "$OUT" android/app/build/outputs/apk/release/app-release-unsigned.apk
+          rm -f "$RUNNER_TEMP/lm27.jks"
+          "$BT/apksigner" verify "$OUT"
+          echo "APK=$OUT" >> "$GITHUB_ENV"
+          echo "GAME_SHA=$(git -C game rev-parse --short HEAD)" >> "$GITHUB_ENV"
+
+      - name: 릴리스 올리기
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PRE: ${{ inputs.prerelease && '--prerelease' || '' }}
+        run: |
+          cat > notes.md <<NOTES
+          LM27 안드로이드 앱 (오프라인 전용) ${VERSION}
+
+          - 게임: ${GAME_REPO} @ ${GAME_SHA} (${GAME_REF})
+          - 앱 코드: ${GITHUB_SHA::7} · 버전 코드 $((100 + VCODE))
+          - 라이브 서버(lm27.party · Supabase)에 접속하지 않습니다. 로그인 · 클라우드 세이브 · 온라인 대련은 꺼져 있습니다.
+          - 설정 › 데이터 › 기기에 저장 / 기기에서 불러오기. 앱을 지우면 기기 저장도 함께 지워집니다.
+
+          설치: APK를 받아 열고 "출처를 알 수 없는 앱 설치"를 허용하세요. 안드로이드 7.0 이상.
+          NOTES
+          gh release create "v${VERSION}" "$APK" --target "$GITHUB_SHA" --title "LM27 ${VERSION}" --notes-file notes.md $PRE
