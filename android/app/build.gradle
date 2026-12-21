@@ -16,6 +16,20 @@ android {
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    // 두 종류를 같은 코드로 만든다 (한 기기에 나란히 설치됨, 저장 데이터는 따로)
+    //   share: 배포·공유용 (party.lm27.app, 파일은 src/main · src/share)
+    //   dev:   제작용 (party.lm27.app.dev, 이름 · 아이콘 · 시작 화면은 src/dev/res 에서 따로 바꾼다)
+    flavorDimensions = ["kind"]
+    productFlavors {
+        share {
+            dimension "kind"
+        }
+        dev {
+            dimension "kind"
+            applicationIdSuffix ".dev"
+            versionNameSuffix "-dev"
+        }
+    }
     buildTypes {
         release {
             minifyEnabled false

@@ -22,6 +22,20 @@ echo "sdk.dir=/path/to/android-sdk" > android/local.properties
 - `@capacitor/filesystem`은 8.x를 씁니다. 9.x는 이 프로젝트의 Android Gradle Plugin 8.13과 맞지 않아 빌드가 실패합니다.
 - 만든 APK는 테스트용(디버그)입니다. 스토어에는 서명된 AAB가 필요합니다.
 
+## 배포용 · 제작용 두 앱
+
+같은 코드로 두 앱을 만든다. 패키지가 달라 한 기기에 나란히 설치되고, 기기 저장 데이터도 따로다.
+
+| | 배포용 (share) | 제작용 (dev) |
+|---|---|---|
+| 패키지 | `party.lm27.app` | `party.lm27.app.dev` |
+| 앱 이름 | `android/app/src/main/res/values/strings.xml` | `android/app/src/dev/res/values/strings.xml` |
+| 아이콘 | `android/app/src/main/res/mipmap-*` | `android/app/src/dev/res/mipmap-*` (DEV 띠) |
+| 시작 화면 | `android/app/src/main/res/drawable*/splash.png` | `android/app/src/dev/res/drawable*/splash.png` |
+| 릴리스 파일 | `LM27-<버전>.apk` | `LM27-dev-<버전>.apk` |
+
+제작용 패키지 이름은 `android/app/build.gradle`의 `productFlavors › dev`에서 정한다. 로컬 빌드: `./gradlew assembleShareRelease assembleDevRelease`
+
 ## 릴리스 자동 빌드 (GitHub Actions)
 Actions 탭 › **APK 빌드 · 릴리스** › **Run workflow**에서 버전(예: `0.1.1-test`)과 게임 레포 브랜치(기본 `main`)를 넣고 실행합니다. 게임 레포(`Yuzen3220/League-maneger-27`)를 읽어 APK를 빌드하고, 고정 키로 서명해 `v<버전>` 릴리스로 올립니다. 버튼을 누를 때만 실행됩니다.
 
