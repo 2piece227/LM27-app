@@ -9,6 +9,12 @@
   if (typeof CloudSave !== 'undefined') CloudSave.ok = () => false;
   if (typeof Online !== 'undefined') Online.server = () => '';
   if (window.LMOnline) { try { LMOnline.close(); } catch (e) {} LMOnline.open = () => {}; }
+  // 로그인 · 서버 화면 숨기기: 로그인 버튼(어디서 그리든 빈 칸), 로그인 · 투표 안내 공지, 랭킹 버튼(서버 순위표)
+  if (typeof Cloud !== 'undefined') Cloud.loginBtns = () => '';
+  if (typeof Updates !== 'undefined' && Updates.NOTICE) {
+    const N = Updates.NOTICE, txt = [N.title, ...(N.items || []).flat()].join(' ');
+    if (/로그인|투표/.test(txt)) { Updates.notice = () => {}; Updates.noticeLater = () => {}; }   // 공지가 로그인 · 투표 이야기일 때만 앱에서 띄우지 않는다
+  }
 
   // ---------- 2. 기기 파일 (앱 전용 저장 공간 · 권한 필요 없음 · 앱을 지우면 같이 지워짐) ----------
   const FS = (m, o) => C.nativePromise('Filesystem', m, o);
@@ -75,6 +81,6 @@
     };
   }
   const st = document.createElement('style');
-  st.textContent = '.lmd-list{list-style:none;padding:0;margin:8px 0;display:grid;gap:8px}.lmd-row{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;padding:8px 10px;border:1px solid rgba(255,255,255,.12);border-radius:8px}';
+  st.textContent = '[data-action="ranking"]{display:none!important}.lmd-list{list-style:none;padding:0;margin:8px 0;display:grid;gap:8px}.lmd-row{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;padding:8px 10px;border:1px solid rgba(255,255,255,.12);border-radius:8px}';
   document.head.appendChild(st);
 })();
