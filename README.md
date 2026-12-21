@@ -23,7 +23,7 @@ echo "sdk.dir=/path/to/android-sdk" > android/local.properties
 - 만든 APK는 테스트용(디버그)입니다. 스토어에는 서명된 AAB가 필요합니다.
 
 ## 릴리스 자동 빌드 (GitHub Actions)
-Actions 탭 › **APK 빌드 · 릴리스** › **Run workflow**에서 버전(예: `0.1.1-test`)과 게임 레포 브랜치(기본 `main`)를 넣고 실행합니다. 게임 레포(`kimjaeyun091018-spec/League-maneger-27`)를 읽어 APK를 빌드하고, 고정 키로 서명해 `v<버전>` 릴리스로 올립니다. 버튼을 누를 때만 실행됩니다.
+Actions 탭 › **APK 빌드 · 릴리스** › **Run workflow**에서 버전(예: `0.1.1-test`)과 게임 레포 브랜치(기본 `main`)를 넣고 실행합니다. 게임 레포(`Yuzen3220/League-maneger-27`)를 읽어 APK를 빌드하고, 고정 키로 서명해 `v<버전>` 릴리스로 올립니다. 버튼을 누를 때만 실행됩니다.
 
 ### 서명 키 처음 한 번 준비 (태블릿 · 폰에서도 됨)
 같은 키로 서명해야 기존 앱 위에 업데이트됩니다. 키는 GitHub 서버에서 만들고, 비밀번호로 암호화해 `signing/lm27-release.jks.enc`에 넣습니다. 사람은 비밀번호 하나만 정하면 됩니다.

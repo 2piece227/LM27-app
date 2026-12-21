@@ -35,7 +35,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 40
     env:
-      GAME_REPO: kimjaeyun091018-spec/League-maneger-27
+      GAME_REPO: Yuzen3220/League-maneger-27
       VERSION: ${{ inputs.version }}
       GAME_REF: ${{ inputs.game_ref }}
       VCODE: ${{ github.run_number }}
