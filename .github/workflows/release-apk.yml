@@ -4,11 +4,9 @@ name: APK 빌드 · 릴리스
 #   1) 게임 레포를 읽어(고치지 않음) prepare.sh로 www/를 만들고
 #   2) 릴리스 APK를 빌드해 고정 키로 서명한 뒤
 #   3) v<버전> 프리릴리스로 올린다
-# 필요한 Secrets (Settings › Secrets and variables › Actions):
-#   LM27_KEYSTORE_B64      keystore 파일(.jks)을 base64로 바꾼 글자
-#   LM27_KEYSTORE_PASSWORD keystore 비밀번호
-#   LM27_KEY_ALIAS         키 별칭 (예: lm27)
-#   LM27_KEY_PASSWORD      키 비밀번호 (keystore 비밀번호와 같게 만들었으면 같은 값)
+# 서명 키 (둘 중 하나):
+#   A. 태블릿 · 폰: Secret LM27_KEY_PASS 하나 + "서명 키 만들기" 워크플로가 만든 signing/lm27-release.jks.enc
+#   B. 컴퓨터에서 만든 키: Secrets LM27_KEYSTORE_B64 · LM27_KEYSTORE_PASSWORD · LM27_KEY_ALIAS · LM27_KEY_PASSWORD
 
 on:
   workflow_dispatch:
@@ -42,19 +40,10 @@ jobs:
       GAME_REF: ${{ inputs.game_ref }}
       VCODE: ${{ github.run_number }}
     steps:
-      - name: 입력 · Secrets 확인
-        env:
-          KS: ${{ secrets.LM27_KEYSTORE_B64 }}
-          KSP: ${{ secrets.LM27_KEYSTORE_PASSWORD }}
-          KA: ${{ secrets.LM27_KEY_ALIAS }}
-          KP: ${{ secrets.LM27_KEY_PASSWORD }}
+      - name: 입력 확인
         run: |
           if ! printf '%s' "$VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z.-]+)?$'; then
             echo "::error::버전 형식이 맞지 않습니다: '$VERSION' (예: 0.1.1-test)"; exit 1; fi
-          for n in KS KSP KA KP; do
-            if [ -z "$(eval echo \"\$$n\")" ]; then
-              echo "::error::서명 키 Secrets가 비어 있습니다. LM27_KEYSTORE_B64 · LM27_KEYSTORE_PASSWORD · LM27_KEY_ALIAS · LM27_KEY_PASSWORD를 모두 넣어 주세요"; exit 1; fi
-          done
 
       - name: 앱 레포 받기
         uses: actions/checkout@v4
@@ -100,13 +89,24 @@ jobs:
           KSP: ${{ secrets.LM27_KEYSTORE_PASSWORD }}
           KA: ${{ secrets.LM27_KEY_ALIAS }}
           KP: ${{ secrets.LM27_KEY_PASSWORD }}
+          PASS: ${{ secrets.LM27_KEY_PASS }}
         run: |
           BT="$ANDROID_HOME/build-tools/36.0.0"
-          printf '%s' "$KS" | base64 -d > "$RUNNER_TEMP/lm27.jks"
+          J="$RUNNER_TEMP/lm27.jks"
+          if [ -n "$KS" ] && [ -n "$KSP" ] && [ -n "$KA" ] && [ -n "$KP" ]; then
+            printf '%s' "$KS" | base64 -d > "$J"
+          elif [ -n "$PASS" ] && [ -f signing/lm27-release.jks.enc ]; then
+            openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 -in signing/lm27-release.jks.enc -out "$J" -pass env:PASS \
+              || { echo "::error::키를 풀지 못했습니다. LM27_KEY_PASS가 키를 만들 때와 같은지 확인하세요"; exit 1; }
+            KSP="$PASS"; KP="$PASS"; KA=lm27
+          else
+            echo "::error::서명 키가 없습니다. Secret LM27_KEY_PASS를 넣고 '서명 키 만들기' 워크플로를 먼저 실행하세요 (README 참고)"; exit 1
+          fi
+          export KSP KP
           OUT="LM27-${VERSION}.apk"
-          "$BT/apksigner" sign --ks "$RUNNER_TEMP/lm27.jks" --ks-pass env:KSP --ks-key-alias "$KA" --key-pass env:KP \
+          "$BT/apksigner" sign --ks "$J" --ks-pass env:KSP --ks-key-alias "$KA" --key-pass env:KP \
             --out "$OUT" android/app/build/outputs/apk/release/app-release-unsigned.apk
-          rm -f "$RUNNER_TEMP/lm27.jks"
+          rm -f "$J"
           "$BT/apksigner" verify "$OUT"
           echo "APK=$OUT" >> "$GITHUB_ENV"
           echo "GAME_SHA=$(git -C game rev-parse --short HEAD)" >> "$GITHUB_ENV"

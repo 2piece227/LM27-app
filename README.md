@@ -25,24 +25,15 @@ echo "sdk.dir=/path/to/android-sdk" > android/local.properties
 ## 릴리스 자동 빌드 (GitHub Actions)
 Actions 탭 › **APK 빌드 · 릴리스** › **Run workflow**에서 버전(예: `0.1.1-test`)과 게임 레포 브랜치(기본 `main`)를 넣고 실행합니다. 게임 레포(`kimjaeyun091018-spec/League-maneger-27`)를 읽어 APK를 빌드하고, 고정 키로 서명해 `v<버전>` 릴리스로 올립니다. 버튼을 누를 때만 실행됩니다.
 
-### 서명 키 처음 한 번 준비
-같은 키로 서명해야 기존 앱 위에 업데이트됩니다. **키 파일과 비밀번호는 잃어버리지 않게 따로 보관하고, 레포 · 채팅에 올리지 마세요.** 잃어버리면 이후 버전은 앱을 지우고 다시 설치해야 합니다.
+### 서명 키 처음 한 번 준비 (태블릿 · 폰에서도 됨)
+같은 키로 서명해야 기존 앱 위에 업데이트됩니다. 키는 GitHub 서버에서 만들고, 비밀번호로 암호화해 `signing/lm27-release.jks.enc`에 넣습니다. 사람은 비밀번호 하나만 정하면 됩니다.
 
-1. 키 만들기 (JDK 또는 Android Studio에 든 `keytool`):
-   ```bash
-   keytool -genkeypair -v -keystore lm27-release.jks -alias lm27 -keyalg RSA -keysize 2048 -validity 10000
-   ```
-   비밀번호를 두 번 묻고, 이름 등은 아무 값이나 넣어도 됩니다.
-2. 키 파일을 base64 글자로 바꾸기:
-   - Windows PowerShell: `[Convert]::ToBase64String([IO.File]::ReadAllBytes("lm27-release.jks")) | Set-Clipboard`
-   - macOS: `base64 -i lm27-release.jks | pbcopy`
-3. 레포 Settings › Secrets and variables › Actions › **New repository secret**으로 4개를 넣습니다.
-   | 이름 | 값 |
-   |---|---|
-   | `LM27_KEYSTORE_B64` | 2단계에서 복사한 글자 |
-   | `LM27_KEYSTORE_PASSWORD` | 1단계 비밀번호 |
-   | `LM27_KEY_ALIAS` | `lm27` |
-   | `LM27_KEY_PASSWORD` | 1단계 비밀번호 (따로 묻지 않았으면 같은 값) |
+1. **긴 비밀번호 정하기**: 16자 이상, 영문 대소문자 · 숫자 · 기호를 섞어 길게(20자 이상 권장). 레포가 공개라 암호화된 키 파일은 누구나 받을 수 있으므로, 비밀번호가 짧으면 위험합니다. 비밀번호 관리자(구글 · 삼성 패스 등)에 저장해 두세요. **잃어버리면 이후 버전은 업데이트가 안 됩니다.**
+2. 레포 **Settings › Secrets and variables › Actions › New repository secret**: Name `LM27_KEY_PASS`, Secret에 1번 비밀번호.
+3. **Actions › 서명 키 만들기 (처음 한 번) › Run workflow**. 1분쯤 뒤 `signing/lm27-release.jks.enc`가 레포에 추가됩니다. 이미 키가 있으면 새로 만들지 않습니다.
+4. 이제 **APK 빌드 · 릴리스**를 실행하면 이 키로 서명합니다.
+
+컴퓨터에서 직접 만든 키를 쓰려면 대신 Secrets `LM27_KEYSTORE_B64` · `LM27_KEYSTORE_PASSWORD` · `LM27_KEY_ALIAS` · `LM27_KEY_PASSWORD`를 넣으세요(이 4개가 있으면 그쪽을 먼저 씁니다).
 
 - 버전 코드는 `100 + 실행 번호`라 실행할 때마다 커집니다.
 - `v0.1.0-test`는 다른 임시 키로 서명됐으므로, 이 워크플로로 만든 버전으로 넘어갈 때 한 번은 앱을 지우고 다시 설치해야 합니다(기기 저장도 지워지니 먼저 세이브 백업 › 코드 복사로 옮겨 두기).
