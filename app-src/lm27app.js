@@ -5,18 +5,67 @@
   const C = window.Capacitor;
 
   // ---------- 1. 서버 기능 끄기 (로그인 · 클라우드 세이브 · 온라인 대련 · 접속자 수) ----------
-  if (typeof Cloud !== 'undefined') {
-    if (!window.LM_APP_ONLINE) Cloud.on = () => false;   // 제작용은 익명 계정으로 판타지 서버를 쓴다. 로그인은 두 앱 모두 끈다 (앱 주소로는 돌아올 수 없음)
-    Cloud.login = async () => UI.toast('앱에서는 로그인을 쓸 수 없습니다');
-  }
-  if (typeof CloudSave !== 'undefined') CloudSave.ok = () => false;
+  const ON = !!window.LM_APP_ONLINE;   // 제작용: 판타지 서버 · 로그인 · 랭킹 · 계정 세이브를 쓴다
+  if (typeof Cloud !== 'undefined' && !ON) { Cloud.on = () => false; Cloud.login = async () => UI.toast('앱(오프라인 버전)에서는 로그인을 쓸 수 없습니다'); }
+  if (typeof CloudSave !== 'undefined' && !ON) CloudSave.ok = () => false;
   if (typeof Online !== 'undefined') Online.server = () => '';
   if (window.LMOnline) { try { LMOnline.close(); } catch (e) {} LMOnline.open = () => {}; }
   // 로그인 · 서버 화면 숨기기: 로그인 버튼(어디서 그리든 빈 칸), 로그인 · 투표 안내 공지, 랭킹 버튼(서버 순위표)
-  if (typeof Cloud !== 'undefined') Cloud.loginBtns = () => '';
-  if (typeof Updates !== 'undefined' && Updates.NOTICE) {
+  if (typeof Cloud !== 'undefined' && !ON) Cloud.loginBtns = () => '';
+  if (!ON && typeof Updates !== 'undefined' && Updates.NOTICE) {
     const N = Updates.NOTICE, txt = [N.title, ...(N.items || []).flat()].join(' ');
     if (/로그인|투표/.test(txt)) { Updates.notice = () => {}; Updates.noticeLater = () => {}; }   // 공지가 로그인 · 투표 이야기일 때만 앱에서 띄우지 않는다
+  }
+
+  // ---------- 1-2. 제작용: 로그인 · 계정 세이브 ----------
+  if (ON && typeof Cloud !== 'undefined') {
+    const N = (m, o) => C.nativePromise('LiveUpdate', m, o || {}), KEY = 'lm27.login', BACK = 'lm27dev://login';
+    const memo = v => { try { if (v === undefined) return JSON.parse(localStorage.getItem(KEY) || 'null'); v ? localStorage.setItem(KEY, JSON.stringify(v)) : localStorage.removeItem(KEY); } catch (e) {} return null; };
+    // 브라우저를 열어 로그인하고 lm27dev://login 으로 돌아온다. 익명 계정이 있으면 거기에 연결해 판타지 코인을 그대로 살린다
+    const start = async (provider, after, retry) => {
+      const sb = await Cloud.sb(); if (!sb) return UI.toast('서버에 연결하지 못했습니다');
+      memo({ provider, after: after || '', at: Date.now(), ...(retry ? { retry: 1 } : {}) });
+      const opt = { provider, options: { redirectTo: BACK, skipBrowserRedirect: true } };
+      const { data, error } = Cloud.anon() && sb.auth.linkIdentity ? await sb.auth.linkIdentity(opt) : await sb.auth.signInWithOAuth(opt);
+      if (error) { memo(null); return UI.toast('로그인하지 못했습니다: ' + error.message, 4500); }
+      await N('openLogin', { url: data.url });
+    };
+    Cloud.login = (provider = 'discord', after) => start(provider, after).catch(e => UI.toast('로그인하지 못했습니다: ' + (e && e.message || e), 4500));
+    let busy = false;
+    const back = async () => {
+      if (busy) return; busy = true;
+      try {
+        const { url } = await N('loginUrl'); if (!url) return;
+        const L = memo(); if (!L || Date.now() - L.at > 10 * 60000) return;   // 앱에서 시작한 로그인만 받는다
+        const u = new URL(url), q = new URLSearchParams(u.search + '&' + u.hash.replace(/^#/, '')), err = q.get('error_code') || q.get('error');
+        if (err) {
+          const why = q.get('error_description') || err;
+          // 이미 다른 익명 계정에 연결된 소셜 계정이면 이 기기의 익명 계정을 버리고 그 계정으로 로그인한다 (웹과 같음)
+          if (/identity_already_exists|already linked|exists/i.test(err + ' ' + why) && !L.retry) { const sb = await Cloud.sb(); if (sb) { await sb.auth.signOut(); return await start(L.provider, L.after, true); } }
+          memo(null); return UI.toast('로그인하지 못했습니다: ' + why, 5000);
+        }
+        const code = q.get('code'); if (!code) return;
+        const sb = await Cloud.sb(); if (!sb) return UI.toast('서버에 연결하지 못했습니다');
+        const { error } = await sb.auth.exchangeCodeForSession(code);
+        if (error) { memo(null); return UI.toast('로그인하지 못했습니다: ' + error.message, 5000); }
+        await Cloud.back();   // 로그인 안내 · 하려던 일(투표 · 랭킹) 이어서
+      } catch (e) { UI.toast('로그인하지 못했습니다: ' + (e && e.message || e), 5000); } finally { busy = false; }
+    };
+    // 브라우저에서 돌아오면 화면이 다시 보인다. 그사이 앱이 꺼졌으면 켤 때 이어서 한다
+    addEventListener('load', () => setTimeout(back, 1200));
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) setTimeout(back, 400); });
+
+    // 계정 세이브: 서버가 웹 주소만 받으므로 네이티브로 보낸다 (로그인 토큰 확인은 서버가 똑같이 한다). 칸은 관리자 빌드와 같은 'dev'
+    if (typeof CloudSave !== 'undefined') {
+      const b64 = async b => { const a = new Uint8Array(await new Response(b).arrayBuffer()); let s = ''; for (let i = 0; i < a.length; i += 32768) s += String.fromCharCode(...a.subarray(i, i + 32768)); return btoa(s); };
+      CloudSave.req = async function (path, opt = {}) {
+        const token = await this.token(); if (!token) throw new Error('login');
+        const r = await N('save', { path, method: opt.method || 'GET', token, ...(opt.body ? { body: await b64(opt.body), meta: (opt.headers || {})['X-Save-Meta'] } : {}) });
+        const res = new Response(Uint8Array.from(atob(r.body || ''), c => c.charCodeAt(0)), { status: r.status });
+        if (!res.ok) { const e = await res.json().catch(() => ({})); throw new Error(e.error || 'http' + r.status); }
+        return res;
+      };
+    }
   }
 
   // ---------- 2. 기기 파일 (앱 전용 저장 공간 · 권한 필요 없음 · 앱을 지우면 같이 지워짐) ----------
@@ -88,6 +137,6 @@
     };
   }
   const st = document.createElement('style');
-  st.textContent = '[data-action="ranking"]{display:none!important}.lmd-list{list-style:none;padding:0;margin:8px 0;display:grid;gap:8px}.lmd-row{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;padding:8px 10px;border:1px solid rgba(255,255,255,.12);border-radius:8px}';
+  st.textContent = (ON ? '' : '[data-action="ranking"]{display:none!important}') + '.lmd-list{list-style:none;padding:0;margin:8px 0;display:grid;gap:8px}.lmd-row{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;padding:8px 10px;border:1px solid rgba(255,255,255,.12);border-radius:8px}';
   document.head.appendChild(st);
 })();

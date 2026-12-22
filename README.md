@@ -45,7 +45,8 @@ echo "sdk.dir=/path/to/android-sdk" > android/local.properties
 
 | | 배포용 (share) | 제작용 (dev) |
 |---|---|---|
-| 판타지 서버 (Supabase) | 막음 | 연결 (익명 계정 · 로그인 없음, `LM27_ONLINE=1`) |
+| 판타지 서버 (Supabase) | 막음 | 연결 (`LM27_ONLINE=1`) |
+| 로그인 · 랭킹 · 계정 세이브 | 없음 | 있음 (세이브 칸은 관리자 빌드와 같은 `dev`) |
 | 게임 브랜치 | `main` | `claude/fervent-planck-qsjvs4` (베타) |
 | 패키지 | `party.lm27.app` | `party.lm27.app.dev` |
 | 앱 이름 | `android/app/src/main/res/values/strings.xml` | `android/app/src/dev/res/values/strings.xml` |
@@ -54,6 +55,10 @@ echo "sdk.dir=/path/to/android-sdk" > android/local.properties
 | 릴리스 파일 | `LM27-<버전>.apk` | `LM27-dev-<버전>.apk` |
 
 제작용 패키지 이름은 `android/app/build.gradle`의 `productFlavors › dev`에서 정한다. 로컬 빌드: `./gradlew assembleShareRelease assembleDevRelease`
+
+## 제작용 로그인
+
+브라우저에서 로그인한 뒤 `lm27dev://login`으로 앱에 돌아옵니다. Supabase › Authentication › URL Configuration › **Redirect URLs**에 `lm27dev://login`을 넣어야 합니다. 계정 세이브는 `SaveHttp.java`가 `lm27.party/api/save`와 직접 주고받습니다. 온라인 대련은 막혀 있습니다.
 
 ## 늘 최신인 배포용 APK
 

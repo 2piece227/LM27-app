@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 제작용만: 브라우저에서 로그인한 뒤 lm27dev://login 으로 돌아온다 (Supabase › URL Configuration › Redirect URLs에 같은 주소가 있어야 한다) -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <activity android:name=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="lm27dev" android:host="login" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>

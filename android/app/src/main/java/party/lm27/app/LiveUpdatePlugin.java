@@ -1,5 +1,8 @@
 package party.lm27.app;
 
+import android.content.Intent;
+import android.net.Uri;
+import android.util.Base64;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
@@ -13,7 +16,9 @@ import java.util.concurrent.Executors;
 public class LiveUpdatePlugin extends Plugin {
 
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
+    private final ExecutorService net = Executors.newSingleThreadExecutor(); // 계정 세이브 (게임을 받는 동안에도 저장되게 따로)
     private LiveStore.Plan plan;
+    private String loginUrl;
 
     private interface Job {
         JSObject run(LiveStore s) throws Exception;
@@ -87,8 +92,59 @@ public class LiveUpdatePlugin extends Plugin {
         });
     }
 
+    // ---------- 로그인 · 계정 세이브 (제작용) ----------
+
+    /** 로그인 화면을 기본 브라우저로 연다 (구글은 앱 속 WebView 로그인을 막는다) */
+    @PluginMethod
+    public void openLogin(PluginCall call) {
+        String url = call.getString("url", "");
+        if (!url.startsWith("https://")) {
+            call.reject("잘못된 주소");
+            return;
+        }
+        try {
+            getActivity().startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)).addCategory(Intent.CATEGORY_BROWSABLE));
+            call.resolve();
+        } catch (android.content.ActivityNotFoundException e) {
+            call.reject("브라우저를 찾지 못했습니다");
+        }
+    }
+
+    /** 브라우저에서 lm27dev://login?code=… 로 돌아왔을 때 */
+    @Override
+    protected void handleOnNewIntent(Intent intent) {
+        Uri u = intent == null ? null : intent.getData();
+        if (u == null || !"lm27dev".equals(u.getScheme()) || (intent.getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) return;
+        synchronized (this) {
+            loginUrl = u.toString();
+        }
+        notifyListeners("login", new JSObject());
+    }
+
+    /** 돌아온 주소를 한 번만 돌려준다 */
+    @PluginMethod
+    public synchronized void loginUrl(PluginCall call) {
+        call.resolve(new JSObject().put("url", loginUrl == null ? "" : loginUrl));
+        loginUrl = null;
+    }
+
+    @PluginMethod
+    public void save(PluginCall call) {
+        net.execute(() -> {
+            try {
+                String b = call.getString("body");
+                SaveHttp.Reply r = SaveHttp.send(SaveHttp.BASE, call.getString("method", "GET"), call.getString("path", ""), call.getString("token", ""),
+                    call.getString("meta"), b == null ? null : Base64.decode(b, Base64.DEFAULT));
+                call.resolve(new JSObject().put("status", r.status).put("body", Base64.encodeToString(r.body, Base64.NO_WRAP)));
+            } catch (Exception e) {
+                call.reject(e.getMessage(), e);
+            }
+        });
+    }
+
     @Override
     protected void handleOnDestroy() {
+        net.shutdown(); // 올리던 저장은 끝까지 보낸다
         worker.shutdownNow();
     }
 }
