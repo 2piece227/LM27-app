@@ -42,6 +42,12 @@ public class LiveUpdatePlugin extends Plugin {
         });
     }
 
+    /** 자동으로 확인할 때가 됐는지 (앱을 켜 둔 동안 1분마다 물어본다) */
+    @PluginMethod
+    public void due(PluginCall call) {
+        run(call, s -> new JSObject().put("due", s.due(System.currentTimeMillis())));
+    }
+
     /** 새 버전이 켜지지 않았을 때: 이전 버전으로 되돌리고 다시 연다 */
     @PluginMethod
     public void failed(PluginCall call) {

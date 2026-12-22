@@ -152,12 +152,17 @@ public class LiveStoreTest {
         assertNull(open("2").lookup("/js/a.js"));
     }
 
-    @Test public void 사흘마다_확인() throws Exception {
+    @Test public void 첫_확인_뒤_30분마다() throws Exception {
         LiveStore s = open("1");
-        long day = 86400000L, now = 1000 * day;
-        assertTrue(s.due(now));
-        s.checked(now);
-        assertFalse(open("1").due(now + 2 * day));
-        assertTrue(s.due(now + 3 * day));
+        long min = 60000L, first = java.time.OffsetDateTime.parse("2026-12-22T10:45:00+09:00").toInstant().toEpochMilli();
+        assertFalse(s.due(first - 1));
+        s.checked(first - 5 * min); // 그 전에 직접 확인했어도 10:45에 다시 확인한다
+        assertTrue(s.due(first));
+        s.checked(first + min); // 늦게 확인해도 다음은 11:15
+        assertFalse(open("1").due(first + 30 * min - 1));
+        assertTrue(s.due(first + 30 * min));
+        s.checked(first + 500 * min); // 꺼져 있던 동안 밀린 확인은 한 번만
+        assertFalse(s.due(first + 501 * min));
+        assertTrue(s.due(first + 499 * min)); // 기기 시계를 뒤로 돌렸을 때
     }
 }

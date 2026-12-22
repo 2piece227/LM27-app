@@ -52,7 +52,8 @@ class LiveStore {
         long bytes;
     }
 
-    static final long INTERVAL_MS = 3L * 24 * 60 * 60 * 1000; // 자동 확인 주기: 3일
+    static final long FIRST_MS = 1797903900000L; // 첫 자동 확인: 2026-12-22 10:45 (한국 시간)
+    static final long INTERVAL_MS = 30L * 60 * 1000; // 그 뒤 자동 확인 주기: 30분 (10:45 · 11:15 · 11:45 …)
     static final int MAX_TRIES = 3; // 새 버전이 이만큼 연달아 켜지지 못하면 되돌린다
     static final String INDEX = "index.html";
 
@@ -144,9 +145,11 @@ class LiveStore {
 
     // ---------- 확인 · 내려받기 ----------
 
-    boolean due(long now) {
+    /** 마지막 확인 뒤로 확인 시각(FIRST_MS + 30분 × n)이 지났는가. 꺼져 있던 동안 지난 것은 한 번으로 친다 */
+    synchronized boolean due(long now) {
+        if (now < FIRST_MS) return false;
         long last = state.optLong("lastCheck", 0);
-        return now - last >= INTERVAL_MS || now < last;
+        return now < last || last < now - (now - FIRST_MS) % INTERVAL_MS;
     }
 
     synchronized void checked(long now) throws IOException {

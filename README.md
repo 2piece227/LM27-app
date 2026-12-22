@@ -29,14 +29,14 @@ echo "sdk.dir=/path/to/android-sdk" > android/local.properties
 
 ## 게임 자동 업데이트
 
-앱을 켤 때 마지막 확인에서 3일이 지났으면 게임 레포(`2piece227/League-maneger-27`)의 `main`을 확인해, **APK에 든 것과 다른 파일만** 받습니다. 받은 버전은 다음에 앱을 켤 때 적용됩니다. 설정 › 데이터 › **게임 업데이트**로 바로 확인할 수도 있습니다.
+2026-12-22 10:45(한국 시간)부터 30분마다(10:45 · 11:15 · 11:45 …), 앱을 켜 둔 동안 게임 레포(`2piece227/League-maneger-27`)의 `main`을 확인해, **APK에 든 것과 다른 파일만** 받습니다. 받은 버전은 다음에 앱을 켤 때 적용됩니다. 설정 › 데이터 › **게임 업데이트**로 바로 확인할 수도 있습니다. 앱이 꺼져 있던 동안 밀린 확인은 다음에 켤 때 한 번 합니다.
 
 - `main`에 올리면 곧 모든 앱에 배포됩니다. 작업 중인 코드는 다른 브랜치에 두세요.
 - 30MB가 넘으면 저절로 받지 않고 알려 주기만 합니다.
 - 새 버전이 켜지는 동안 스크립트 오류가 나거나 3번 연달아 켜지지 못하면 이전 버전으로 되돌리고, 그 커밋은 다시 받지 않습니다. 켜진 뒤에 생기는 버그는 되돌리지 못합니다.
 - 게임 레포는 공개여야 하고, `index.html`은 맨 위 폴더에 있어야 합니다.
 - 앱 이름 · 아이콘 · 이 레포의 코드(`app-src` · `android`)를 바꿨을 때는 APK를 새로 만들어 설치해야 합니다.
-- 받는 레포 · 브랜치: `prepare.sh`의 `LM27_REPO` · `LM27_BRANCH`. 주기: `LiveStore.INTERVAL_MS`. 시험: `(cd android && ./gradlew :app:testShareDebugUnitTest)`
+- 받는 레포 · 브랜치: `prepare.sh`의 `LM27_REPO` · `LM27_BRANCH`. 첫 확인 · 주기: `LiveStore.FIRST_MS` · `INTERVAL_MS`. 시험: `(cd android && ./gradlew :app:testShareDebugUnitTest)`
 
 ## 배포용 · 제작용 두 앱
 
