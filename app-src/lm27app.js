@@ -63,6 +63,8 @@
 
   // ---------- 3. 설정 › 데이터에 버튼 두 개 추가 ----------
   if (typeof SetUI !== 'undefined') {
+    // 게임의 SetUI.row와 같은 모양. 베타(React 설정 화면)에는 그 함수가 없어서 직접 그린다
+    const row1 = (icon, name, desc, btn) => `<div class="su-row"><i class="su-ic">${icon}</i><div class="su-t"><b>${name}</b><small>${desc}</small></div><div class="su-c">${btn}</div></div>`;
     const bind0 = SetUI.bind;
     SetUI.bind = function (el, s, o) {
       const r = bind0.apply(this, arguments);
@@ -70,9 +72,9 @@
         const row = el.querySelector('button[data-su="backup"]'); const r0 = row && row.closest('.su-row');
         if (r0 && !el.querySelector('[data-lmd]')) {
           const t = document.createElement('div');
-          t.innerHTML = SetUI.row('📱', '기기에 저장', '지금 모든 저장과 설정을 이 기기에 파일로 남겨요', '<button class="btn-ghost sm" data-lmd="save">저장</button>')
-                      + SetUI.row('📂', '기기에서 불러오기', '기기에 저장해 둔 내용을 골라 불러와요', '<button class="btn-ghost sm" data-lmd="load">불러오기</button>')
-                      + SetUI.row('🔄', '게임 업데이트', '30분마다 저절로 확인해요. 지금 바로 확인할 수도 있어요', '<button class="btn-ghost sm" data-lmd="update">확인</button>');
+          t.innerHTML = row1('📱', '기기에 저장', '지금 모든 저장과 설정을 이 기기에 파일로 남겨요', '<button class="btn-ghost sm" data-lmd="save">저장</button>')
+                      + row1('📂', '기기에서 불러오기', '기기에 저장해 둔 내용을 골라 불러와요', '<button class="btn-ghost sm" data-lmd="load">불러오기</button>')
+                      + row1('🔄', '게임 업데이트', '30분마다 저절로 확인해요. 지금 바로 확인할 수도 있어요', '<button class="btn-ghost sm" data-lmd="update">확인</button>');
           r0.after(...t.children);
           el.querySelector('[data-lmd="save"]').onclick = () => Dev.save();
           el.querySelector('[data-lmd="load"]').onclick = () => Dev.load();
