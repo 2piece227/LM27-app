@@ -4,6 +4,14 @@
   const C = window.Capacitor;
   if (!(C && C.isNativePlatform && C.isNativePlatform())) return;
   window.LM_APP = 1;
+  // 켜지는 동안 난 스크립트 오류를 모아 둔다 → lm27app-live.js가 보고 새 버전이 깨졌으면 되돌린다
+  window.LM_BOOT_ERRS = [];
+  addEventListener('error', e => {
+    if (window.LM_BOOTED) return;
+    const t = e.target;
+    if (t && t.tagName === 'SCRIPT') { if (new URL(t.src, location.href).origin === location.origin) LM_BOOT_ERRS.push('불러오지 못함: ' + t.src); }
+    else if (e.message) LM_BOOT_ERRS.push(e.message + ' @ ' + e.filename + ':' + e.lineno);
+  }, true);
   // 정식 사이트(lm27.party)와 같은 빌드로: 판타지 모드 · v3 경기 엔진 · 'BETA' 표시 없음 (js/beta.js가 lm27.party에서 켜는 것과 같은 값)
   //   이 파일은 beta.js 바로 뒤라 다른 스크립트가 읽기 전에 켜진다. 저장소 키는 바꾸지 않는다 (beta.js도 lm27.party에서는 그대로 둠)
   window.LM_BETA = true; window.LM_SITE = true;

@@ -71,10 +71,12 @@
         if (r0 && !el.querySelector('[data-lmd]')) {
           const t = document.createElement('div');
           t.innerHTML = SetUI.row('📱', '기기에 저장', '지금 모든 저장과 설정을 이 기기에 파일로 남겨요', '<button class="btn-ghost sm" data-lmd="save">저장</button>')
-                      + SetUI.row('📂', '기기에서 불러오기', '기기에 저장해 둔 내용을 골라 불러와요', '<button class="btn-ghost sm" data-lmd="load">불러오기</button>');
+                      + SetUI.row('📂', '기기에서 불러오기', '기기에 저장해 둔 내용을 골라 불러와요', '<button class="btn-ghost sm" data-lmd="load">불러오기</button>')
+                      + SetUI.row('🔄', '게임 업데이트', '3일마다 저절로 확인해요. 지금 바로 확인할 수도 있어요', '<button class="btn-ghost sm" data-lmd="update">확인</button>');
           r0.after(...t.children);
           el.querySelector('[data-lmd="save"]').onclick = () => Dev.save();
           el.querySelector('[data-lmd="load"]').onclick = () => Dev.load();
+          el.querySelector('[data-lmd="update"]').onclick = () => LMLive.manual();
         }
       } catch (e) { console.warn('[앱] 설정 버튼 추가 실패', e); }
       return r;
