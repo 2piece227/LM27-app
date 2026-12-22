@@ -1,0 +1,173 @@
+name: APK 빌드 · 릴리스
+
+# Actions 탭 › "APK 빌드 · 릴리스" › Run workflow 로만 실행한다 (자동 실행 없음)
+#   1) 게임 레포를 읽어(고치지 않음) prepare.sh로 www/를 만들고
+#   2) 릴리스 APK를 빌드해 고정 키로 서명한 뒤
+#   3) v<버전> 프리릴리스로 올린다
+# 종류: share(배포용, party.lm27.app) · dev(제작용, party.lm27.app.dev) · both(둘 다 한 릴리스에)
+# 서명: test(시험용) = 비밀번호 없이 그때그때 임시 키. 새 APK로 덮어 설치할 수 없다 (지우고 다시 설치)
+#       release(정식) = 아래 고정 키
+# 정식 서명 키 (둘 중 하나):
+#   A. 태블릿 · 폰: Secret LM27_KEY_PASS 하나 + "서명 키 만들기" 워크플로가 만든 signing/lm27-release.jks.enc
+#   B. 컴퓨터에서 만든 키: Secrets LM27_KEYSTORE_B64 · LM27_KEYSTORE_PASSWORD · LM27_KEY_ALIAS · LM27_KEY_PASSWORD
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: '버전 (예: 0.1.1-test). 태그는 v를 붙여 만든다'
+        required: true
+      game_ref:
+        description: '게임 레포 브랜치 · 태그 · 커밋'
+        required: true
+        default: main
+      kind:
+        description: '만들 앱 (share 배포용 · dev 제작용 · both 둘 다)'
+        type: choice
+        options: [both, share, dev]
+        default: both
+      signing:
+        description: '서명 (test 시험용 · 비밀번호 필요 없음 / release 정식 · 고정 키)'
+        type: choice
+        options: [test, release]
+        default: test
+      prerelease:
+        description: '프리릴리스로 올리기'
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-apk
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      GAME_REPO: 2piece227/League-maneger-27   # 앱이 자동 업데이트를 받는 레포이기도 하다
+      VERSION: ${{ inputs.version }}
+      GAME_REF: ${{ inputs.game_ref }}
+      VCODE: ${{ github.run_number }}
+      KIND: ${{ inputs.kind || 'both' }}
+      SIGNING: ${{ inputs.signing || 'test' }}
+    steps:
+      - name: 입력 확인
+        run: |
+          if ! printf '%s' "$VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z.-]+)?$'; then
+            echo "::error::버전 형식이 맞지 않습니다: '$VERSION' (예: 0.1.1-test)"; exit 1; fi
+
+      - name: 앱 레포 받기
+        uses: actions/checkout@v4
+
+      - name: 게임 레포 받기 (읽기만 함)
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ env.GAME_REPO }}
+          ref: ${{ env.GAME_REF }}
+          path: game
+          fetch-depth: 1
+          persist-credentials: false
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: Android SDK 준비
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0" > /dev/null
+          echo "sdk.dir=$ANDROID_HOME" > android/local.properties
+
+      - name: 웹 파일 준비
+        run: |
+          npm ci
+          LM27_REPO="$GAME_REPO" ./prepare.sh "$GITHUB_WORKSPACE/game"
+          npx cap sync android
+
+      - name: 앱 사진 만들기 (images/icon.png → 26장)
+        run: |
+          python3 -m venv "$RUNNER_TEMP/v"
+          "$RUNNER_TEMP/v/bin/pip" install -q pillow
+          "$RUNNER_TEMP/v/bin/python" make-images.py
+
+      - name: 릴리스 APK 빌드
+        working-directory: android
+        run: |
+          case "$KIND" in
+            share) T="assembleShareRelease" ;;
+            dev)   T="assembleDevRelease" ;;
+            *)     T="assembleShareRelease assembleDevRelease" ;;
+          esac
+          LM27_VERSION_CODE=$((100 + VCODE)) LM27_VERSION_NAME="$VERSION" ./gradlew $T --no-daemon
+
+      - name: 서명
+        env:
+          KS: ${{ secrets.LM27_KEYSTORE_B64 }}
+          KSP: ${{ secrets.LM27_KEYSTORE_PASSWORD }}
+          KA: ${{ secrets.LM27_KEY_ALIAS }}
+          KP: ${{ secrets.LM27_KEY_PASSWORD }}
+          PASS: ${{ secrets.LM27_KEY_PASS }}
+        run: |
+          BT="$ANDROID_HOME/build-tools/36.0.0"
+          J="$RUNNER_TEMP/lm27.jks"
+          if [ "$SIGNING" = test ]; then
+            # 임시 키: 이 빌드에서만 쓰고 버린다
+            KSP="$(openssl rand -hex 24)"; KP="$KSP"; KA=test; export KSP
+            keytool -genkeypair -keystore "$J" -storetype PKCS12 -alias "$KA" -keyalg RSA -keysize 2048 -validity 10000 \
+              -storepass:env KSP -keypass:env KSP -dname "CN=LM27 test"
+          elif [ -n "$KS" ] && [ -n "$KSP" ] && [ -n "$KA" ] && [ -n "$KP" ]; then
+            printf '%s' "$KS" | base64 -d > "$J"
+          elif [ -n "$PASS" ] && [ -f signing/lm27-release.jks.enc ]; then
+            openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 -in signing/lm27-release.jks.enc -out "$J" -pass env:PASS \
+              || { echo "::error::키를 풀지 못했습니다. LM27_KEY_PASS가 키를 만들 때와 같은지 확인하세요"; exit 1; }
+            KSP="$PASS"; KP="$PASS"; KA=lm27
+          else
+            echo "::error::서명 키가 없습니다. Secret LM27_KEY_PASS를 넣고 '서명 키 만들기' 워크플로를 먼저 실행하세요 (README 참고)"; exit 1
+          fi
+          export KSP KP
+          APKS=""
+          for F in share dev; do
+            IN="android/app/build/outputs/apk/$F/release/app-$F-release-unsigned.apk"
+            [ -f "$IN" ] || continue
+            if [ "$F" = share ]; then OUT="LM27-${VERSION}.apk"; else OUT="LM27-dev-${VERSION}.apk"; fi
+            "$BT/apksigner" sign --ks "$J" --ks-pass env:KSP --ks-key-alias "$KA" --key-pass env:KP --out "$OUT" "$IN"
+            "$BT/apksigner" verify "$OUT"
+            "$BT/aapt2" dump badging "$OUT" | sed -n 1p
+            APKS="$APKS $OUT"
+          done
+          rm -f "$J"
+          [ -n "$APKS" ] || { echo "::error::빌드된 APK가 없습니다"; exit 1; }
+          echo "APKS=$APKS" >> "$GITHUB_ENV"
+          echo "GAME_SHA=$(git -C game rev-parse --short HEAD)" >> "$GITHUB_ENV"
+
+      - name: 릴리스 올리기
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PRE: ${{ (inputs.prerelease || inputs.signing != 'release') && '--prerelease' || '' }}
+        run: |
+          cat > notes.md <<NOTES
+          LM27 안드로이드 앱 (오프라인 전용) ${VERSION}
+
+          - 게임: ${GAME_REPO} @ ${GAME_SHA} (${GAME_REF})
+          - 앱 코드: ${GITHUB_SHA::7} · 버전 코드 $((100 + VCODE))
+          - LM27-${VERSION}.apk = 배포용 (party.lm27.app) · LM27-dev-${VERSION}.apk = 제작용 (party.lm27.app.dev). 둘은 따로 설치되고 저장 데이터도 따로입니다.
+          - 라이브 서버(lm27.party · Supabase)에 접속하지 않습니다. 게임 업데이트를 받을 때만 GitHub에 접속합니다. 로그인 · 클라우드 세이브 · 온라인 대련은 꺼져 있습니다.
+          - 설정 › 데이터 › 기기에 저장 / 기기에서 불러오기. 앱을 지우면 기기 저장도 함께 지워집니다.
+          - 게임은 3일마다 저절로 새 버전을 확인해 받고, 다음에 앱을 켤 때 적용합니다 (설정 › 데이터 › 게임 업데이트).
+
+          설치: APK를 받아 열고 "출처를 알 수 없는 앱 설치"를 허용하세요. 안드로이드 7.0 이상.
+          NOTES
+          if [ "$SIGNING" = test ]; then
+            printf '\n**시험용 서명입니다.** 이미 깔린 앱 위에 덮어 설치할 수 없습니다. 기존 앱을 지우고 설치하세요 (기기 저장도 지워지니 먼저 세이브 백업).\n' >> notes.md
+          fi
+          gh release create "v${VERSION}" $APKS --target "$GITHUB_SHA" --title "LM27 ${VERSION}" --notes-file notes.md $PRE
