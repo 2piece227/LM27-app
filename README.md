@@ -55,6 +55,12 @@ echo "sdk.dir=/path/to/android-sdk" > android/local.properties
 
 제작용 패키지 이름은 `android/app/build.gradle`의 `productFlavors › dev`에서 정한다. 로컬 빌드: `./gradlew assembleShareRelease assembleDevRelease`
 
+## 늘 최신인 배포용 APK
+
+**https://github.com/2piece227/LM27-app/releases/download/latest/LM27.apk**
+
+게임 `main`이나 앱 코드가 바뀌면 `auto-apk.yml`이 배포용 APK를 새로 만들어 이 주소의 파일을 바꿉니다(매시 20분 · 50분에 확인). 처음 설치하는 사람은 최신판을 받고, 이미 설치한 사람은 앱 안의 자동 업데이트로 받습니다. Secret `LM27_KEY_PASS`가 있으면 고정 키로, 없으면 시험용 키로 서명합니다. 제작용은 저절로 만들지 않습니다.
+
 ## 릴리스 자동 빌드 (GitHub Actions)
 Actions 탭 › **APK 빌드 · 릴리스** › **Run workflow**에서 버전(예: `0.1.1-test`)를 넣고 실행합니다. 게임 레포(`2piece227/League-maneger-27`)를 읽어 APK를 빌드하고, 고정 키로 서명해 `v<버전>` 릴리스로 올립니다. 버튼을 누를 때만 실행됩니다.
 
@@ -70,5 +76,5 @@ Actions 탭 › **APK 빌드 · 릴리스** › **Run workflow**에서 버전(�
 
 컴퓨터에서 직접 만든 키를 쓰려면 대신 Secrets `LM27_KEYSTORE_B64` · `LM27_KEYSTORE_PASSWORD` · `LM27_KEY_ALIAS` · `LM27_KEY_PASSWORD`를 넣으세요(이 4개가 있으면 그쪽을 먼저 씁니다).
 
-- 버전 코드는 `100 + 실행 번호`라 실행할 때마다 커집니다.
+- 버전 코드는 만든 시각(분)이라 만들 때마다 커집니다.
 - `v0.1.0-test`는 다른 임시 키로 서명됐으므로, 이 워크플로로 만든 버전으로 넘어갈 때 한 번은 앱을 지우고 다시 설치해야 합니다(기기 저장도 지워지니 먼저 세이브 백업 › 코드 복사로 옮겨 두기).

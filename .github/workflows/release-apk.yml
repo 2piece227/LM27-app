@@ -1,6 +1,6 @@
 name: APK 빌드 · 릴리스
 
-# Actions 탭 › "APK 빌드 · 릴리스" › Run workflow 로만 실행한다 (자동 실행 없음)
+# Actions 탭 › "APK 빌드 · 릴리스" › Run workflow 로 실행한다. 배포용 최신판은 auto-apk.yml이 이 파일을 불러 저절로 만든다
 #   1) 게임 레포를 읽어(고치지 않음, 배포용 main · 제작용 베타 브랜치) prepare.sh로 www/를 만들고
 #   2) 릴리스 APK를 빌드해 고정 키로 서명한 뒤
 #   3) v<버전> 프리릴리스로 올린다
@@ -32,6 +32,15 @@ on:
         type: boolean
         default: true
 
+  # auto-apk.yml이 부를 때: 배포용만, 늘 같은 자리(latest 릴리스의 LM27.apk)에 올린다
+  workflow_call:
+    inputs:
+      version: { type: string, required: true }
+      kind: { type: string, default: share }
+      signing: { type: string, default: auto }   # auto = 고정 키 Secret이 있으면 release, 없으면 test
+      rolling: { type: boolean, default: false }
+      mark: { type: string, default: '' }        # 무엇으로 만들었는지 (릴리스 설명에 숨겨 둔다)
+
 permissions:
   contents: write
 
@@ -50,7 +59,8 @@ jobs:
       SHARE_BRANCH: main                               # 배포용
       DEV_BRANCH: claude/fervent-planck-qsjvs4         # 제작용 (베타)
       DEV_PAGE: next.html                              # 베타 사이트의 첫 화면
-      VCODE: ${{ github.run_number }}
+      ROLLING: ${{ inputs.rolling || false }}
+      MARK: ${{ inputs.mark }}
       KIND: ${{ inputs.kind || 'share' }}
       SIGNING: ${{ inputs.signing || 'test' }}
     steps:
@@ -58,6 +68,7 @@ jobs:
         run: |
           if ! printf '%s' "$VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z.-]+)?$'; then
             echo "::error::버전 형식이 맞지 않습니다: '$VERSION' (예: 0.1.1-test)"; exit 1; fi
+          echo "VCODE=$(( $(date +%s) / 60 ))" >> "$GITHUB_ENV"   # 버전 코드: 어느 워크플로로 만들어도 늘 커진다
 
       - name: 앱 레포 받기
         uses: actions/checkout@v4
@@ -110,7 +121,7 @@ jobs:
       # 두 앱에 든 게임이 다르므로 한 앱씩 게임 파일을 넣고 빌드한다
       - name: 릴리스 APK 빌드
         run: |
-          export LM27_VERSION_CODE=$((100 + VCODE)) LM27_VERSION_NAME="$VERSION" LM27_REPO="$GAME_REPO"
+          export LM27_VERSION_CODE="$VCODE" LM27_VERSION_NAME="$VERSION" LM27_REPO="$GAME_REPO"
           build() {   # $1 종류 · $2 gradle 작업 · $3 브랜치 · $4 첫 화면 · $5 판타지 서버 (1이면 연결)
             [ "$KIND" = both ] || [ "$KIND" = "$1" ] || return 0
             LM27_BRANCH="$3" LM27_PAGE="$4" LM27_ONLINE="$5" ./prepare.sh "$GITHUB_WORKSPACE/game-$1"
@@ -135,6 +146,10 @@ jobs:
         run: |
           BT="$ANDROID_HOME/build-tools/36.0.0"
           J="$RUNNER_TEMP/lm27.jks"
+          if [ "$SIGNING" = auto ]; then
+            if [ -n "$PASS" ] || [ -n "$KS" ]; then SIGNING=release; else SIGNING=test; fi
+            echo "SIGNING=$SIGNING" >> "$GITHUB_ENV"
+          fi
           if [ "$SIGNING" = test ]; then
             # 임시 키: 이 빌드에서만 쓰고 버린다
             KSP="$(openssl rand -hex 24)"; KP="$KSP"; KA=test; export KSP
@@ -154,7 +169,7 @@ jobs:
           for F in share dev; do
             IN="android/app/build/outputs/apk/$F/release/app-$F-release-unsigned.apk"
             [ -f "$IN" ] || continue
-            if [ "$F" = share ]; then OUT="LM27-${VERSION}.apk"; else OUT="LM27-dev-${VERSION}.apk"; fi
+            if [ "$ROLLING" = true ]; then OUT="LM27.apk"; elif [ "$F" = share ]; then OUT="LM27-${VERSION}.apk"; else OUT="LM27-dev-${VERSION}.apk"; fi
             "$BT/apksigner" sign --ks "$J" --ks-pass env:KSP --ks-key-alias "$KA" --key-pass env:KP --out "$OUT" "$IN"
             "$BT/apksigner" verify "$OUT"
             "$BT/aapt2" dump badging "$OUT" | sed -n 1p
@@ -172,10 +187,9 @@ jobs:
           cat > notes.md <<NOTES
           LM27 안드로이드 앱 (오프라인 전용) ${VERSION}
 
-          - 게임(${GAME_REPO}): 배포용 ${GAME_NOTE_share:-없음} · 제작용 ${GAME_NOTE_dev:-없음}
-          - 앱 코드: ${GITHUB_SHA::7} · 버전 코드 $((100 + VCODE))
-          - LM27-${VERSION}.apk = 배포용 (party.lm27.app) · LM27-dev-${VERSION}.apk = 제작용 (party.lm27.app.dev). 둘은 따로 설치되고 저장 데이터도 따로입니다.
-          - 라이브 서버(lm27.party · Supabase)에 접속하지 않습니다. 게임 업데이트를 받을 때만 GitHub에 접속합니다. 로그인 · 클라우드 세이브 · 온라인 대련은 꺼져 있습니다.
+          - 게임(${GAME_REPO}): ${GAME_NOTE_share:-}${GAME_NOTE_dev:+ · 제작용 ${GAME_NOTE_dev}}
+          - 앱 코드: ${GITHUB_SHA::7} · 버전 코드 ${VCODE}
+          - 배포용은 라이브 서버(lm27.party · Supabase)에 접속하지 않습니다. 게임 업데이트를 받을 때만 GitHub에 접속합니다. 로그인 · 클라우드 세이브 · 온라인 대련은 꺼져 있습니다.
           - 설정 › 데이터 › 기기에 저장 / 기기에서 불러오기. 앱을 지우면 기기 저장도 함께 지워집니다.
           - 게임은 앱을 켜 둔 동안 30분마다 저절로 새 버전을 확인해 받고, 다음에 앱을 켤 때 적용합니다 (설정 › 데이터 › 게임 업데이트).
 
@@ -183,5 +197,15 @@ jobs:
           NOTES
           if [ "$SIGNING" = test ]; then
             printf '\n**시험용 서명입니다.** 이미 깔린 앱 위에 덮어 설치할 수 없습니다. 기존 앱을 지우고 설치하세요 (기기 저장도 지워지니 먼저 세이브 백업).\n' >> notes.md
+          fi
+          if [ "$ROLLING" = true ]; then
+            printf '\n게임이 바뀔 때마다 이 자리의 LM27.apk가 저절로 최신판으로 바뀝니다. 이미 설치한 앱은 다시 받지 않아도 앱 안에서 업데이트됩니다.\n\n<!-- %s -->\n' "$MARK" >> notes.md
+            if gh release view latest > /dev/null 2>&1; then
+              gh release upload latest LM27.apk --clobber
+              gh release edit latest --title "LM27 최신판 (${VERSION})" --notes-file notes.md --latest   # 올리기가 끝난 뒤에 표시를 바꾼다
+            else
+              gh release create latest LM27.apk --target "$GITHUB_SHA" --title "LM27 최신판 (${VERSION})" --notes-file notes.md --latest
+            fi
+            exit 0
           fi
           gh release create "v${VERSION}" $APKS --target "$GITHUB_SHA" --title "LM27 ${VERSION}" --notes-file notes.md $PRE

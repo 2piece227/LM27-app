@@ -1,0 +1,51 @@
+name: 최신 APK 자동 만들기
+
+# 게임 main이나 이 레포의 앱 코드가 바뀌었으면 배포용 APK를 새로 만들어 latest 릴리스의 LM27.apk를 바꾼다
+#   늘 최신인 주소: https://github.com/2piece227/LM27-app/releases/download/latest/LM27.apk
+#   바뀐 것이 없으면 확인만 하고 끝난다. 제작용(관리자 빌드)은 만들지 않는다
+on:
+  schedule:
+    - cron: '20,50 * * * *'   # 매시 20분 · 50분 (앱의 자동 확인과 같은 시각. GitHub 사정으로 늦어질 수 있다)
+  push:
+    branches: [main]
+    paths-ignore: ['**.md']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: auto-apk
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      build: ${{ steps.c.outputs.build }}
+      version: ${{ steps.c.outputs.version }}
+      mark: ${{ steps.c.outputs.mark }}
+    steps:
+      - id: c
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          GAME="$(git ls-remote https://github.com/2piece227/League-maneger-27 refs/heads/main | cut -f1)"
+          [ "${#GAME}" = 40 ] || { echo "::error::게임 main을 읽지 못했습니다"; exit 1; }
+          MARK="game:$GAME app:$GITHUB_SHA"
+          OLD="$(gh release view latest --json body,assets --jq 'select(any(.assets[]; .name == "LM27.apk")) | .body' 2>/dev/null || true)"
+          case "$OLD" in *"$MARK"*) B=false ;; *) B=true ;; esac
+          echo "$MARK → 새로 만들기: $B"
+          { echo "build=$B"; echo "mark=$MARK"; echo "version=$(TZ=Asia/Seoul date +%Y.%-m.%-d-%H%M)"; } >> "$GITHUB_OUTPUT"
+
+  apk:
+    needs: check
+    if: needs.check.outputs.build == 'true'
+    uses: ./.github/workflows/release-apk.yml
+    with:
+      version: ${{ needs.check.outputs.version }}
+      rolling: true
+      mark: ${{ needs.check.outputs.mark }}
+    secrets: inherit
