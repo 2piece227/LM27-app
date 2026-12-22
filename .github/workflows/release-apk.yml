@@ -18,10 +18,10 @@ on:
         description: '버전 (예: 0.1.1-test). 태그는 v를 붙여 만든다'
         required: true
       kind:
-        description: '만들 앱 (share 배포용 · dev 제작용 · both 둘 다)'
+        description: '만들 앱 (share 배포용 · dev 제작용 · both 둘 다). dev · both는 관리자 빌드가 릴리스에 공개됨'
         type: choice
-        options: [both, share, dev]
-        default: both
+        options: [share, dev, both]
+        default: share
       signing:
         description: '서명 (test 시험용 · 비밀번호 필요 없음 / release 정식 · 고정 키)'
         type: choice
@@ -51,7 +51,7 @@ jobs:
       DEV_BRANCH: claude/fervent-planck-qsjvs4         # 제작용 (베타)
       DEV_PAGE: next.html                              # 베타 사이트의 첫 화면
       VCODE: ${{ github.run_number }}
-      KIND: ${{ inputs.kind || 'both' }}
+      KIND: ${{ inputs.kind || 'share' }}
       SIGNING: ${{ inputs.signing || 'test' }}
     steps:
       - name: 입력 확인
