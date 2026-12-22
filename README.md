@@ -45,6 +45,7 @@ echo "sdk.dir=/path/to/android-sdk" > android/local.properties
 
 | | 배포용 (share) | 제작용 (dev) |
 |---|---|---|
+| 판타지 서버 (Supabase) | 막음 | 연결 (익명 계정 · 로그인 없음, `LM27_ONLINE=1`) |
 | 게임 브랜치 | `main` | `claude/fervent-planck-qsjvs4` (베타) |
 | 패키지 | `party.lm27.app` | `party.lm27.app.dev` |
 | 앱 이름 | `android/app/src/main/res/values/strings.xml` | `android/app/src/dev/res/values/strings.xml` |

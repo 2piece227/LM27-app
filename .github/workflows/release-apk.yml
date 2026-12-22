@@ -111,9 +111,9 @@ jobs:
       - name: 릴리스 APK 빌드
         run: |
           export LM27_VERSION_CODE=$((100 + VCODE)) LM27_VERSION_NAME="$VERSION" LM27_REPO="$GAME_REPO"
-          build() {   # $1 종류 · $2 gradle 작업 · $3 브랜치 · $4 첫 화면
+          build() {   # $1 종류 · $2 gradle 작업 · $3 브랜치 · $4 첫 화면 · $5 판타지 서버 (1이면 연결)
             [ "$KIND" = both ] || [ "$KIND" = "$1" ] || return 0
-            LM27_BRANCH="$3" LM27_PAGE="$4" ./prepare.sh "$GITHUB_WORKSPACE/game-$1"
+            LM27_BRANCH="$3" LM27_PAGE="$4" LM27_ONLINE="$5" ./prepare.sh "$GITHUB_WORKSPACE/game-$1"
             npx cap sync android
             (cd android && ./gradlew "$2" --no-daemon)
             # 이 APK에 맞는 브랜치의 게임이 들었는지 확인
@@ -122,8 +122,8 @@ jobs:
               || { echo "::error::$1 APK에 다른 게임이 들어갔습니다"; exit 1; }
             echo "GAME_NOTE_$1=$3 @ $(git -C "game-$1" rev-parse --short HEAD)" >> "$GITHUB_ENV"
           }
-          build share assembleShareRelease "$SHARE_BRANCH" index.html
-          build dev assembleDevRelease "$DEV_BRANCH" "$DEV_PAGE"
+          build share assembleShareRelease "$SHARE_BRANCH" index.html ""
+          build dev assembleDevRelease "$DEV_BRANCH" "$DEV_PAGE" 1
 
       - name: 서명
         env:

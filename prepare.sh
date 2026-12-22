@@ -2,6 +2,7 @@
 # 레포(읽기만 함)의 게임 파일을 www/로 복사하고, 앱 전용 스크립트 3개를 index.html에 끼워 넣는다
 #   사용: ./prepare.sh /path/to/League-maneger-27   → 그다음 npx cap sync android && (cd android && ./gradlew assembleDebug)
 #   LM27_REPO · LM27_BRANCH: 앱이 자동 업데이트를 받을 GitHub 레포 · 브랜치
+#   LM27_ONLINE=1: 판타지 서버(Supabase) 접속을 연다 (제작용). 없으면 오프라인 전용
 #   LM27_PAGE: 첫 화면으로 쓸 파일 (기본 index.html). 다른 파일이면 앱 안에서 index.html 자리에 넣는다
 set -e
 SRC="${1:?레포 경로}"; HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -13,6 +14,7 @@ set --; for x in $EXCLUDE; do set -- "$@" "--exclude=./$x"; done
 (cd "$SRC" && tar -cf - "$@" --exclude='./.*' --exclude='*.md' ./*) | tar -xf - -C "$HERE/www"
 [ "$LM27_PAGE" = index.html ] || mv "$HERE/www/$LM27_PAGE" "$HERE/www/index.html"
 cp "$HERE"/app-src/*.js "$HERE/www/js/"
+[ "${LM27_ONLINE:-}" != 1 ] || { echo 'window.LM_APP_ONLINE = 1;'; cat "$HERE/app-src/lm27app-guard.js"; } > "$HERE/www/js/lm27app-guard.js"
 LM27_COMMIT="$(git -C "$SRC" rev-parse HEAD)" python3 - "$HERE/www" <<'PY'
 import hashlib,json,os,re,sys
 www=sys.argv[1]; files={}

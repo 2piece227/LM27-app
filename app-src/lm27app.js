@@ -5,7 +5,10 @@
   const C = window.Capacitor;
 
   // ---------- 1. 서버 기능 끄기 (로그인 · 클라우드 세이브 · 온라인 대련 · 접속자 수) ----------
-  if (typeof Cloud !== 'undefined') { Cloud.on = () => false; Cloud.login = async () => UI.toast('앱(오프라인 버전)에서는 로그인을 쓸 수 없습니다'); }
+  if (typeof Cloud !== 'undefined') {
+    if (!window.LM_APP_ONLINE) Cloud.on = () => false;   // 제작용은 익명 계정으로 판타지 서버를 쓴다. 로그인은 두 앱 모두 끈다 (앱 주소로는 돌아올 수 없음)
+    Cloud.login = async () => UI.toast('앱에서는 로그인을 쓸 수 없습니다');
+  }
   if (typeof CloudSave !== 'undefined') CloudSave.ok = () => false;
   if (typeof Online !== 'undefined') Online.server = () => '';
   if (window.LMOnline) { try { LMOnline.close(); } catch (e) {} LMOnline.open = () => {}; }
