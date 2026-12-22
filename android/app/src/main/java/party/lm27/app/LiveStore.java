@@ -52,20 +52,22 @@ class LiveStore {
         long bytes;
     }
 
-    static final long FIRST_MS = 1797903900000L; // 첫 자동 확인: 2026-12-22 10:45 (한국 시간)
-    static final long INTERVAL_MS = 30L * 60 * 1000; // 그 뒤 자동 확인 주기: 30분 (10:45 · 11:15 · 11:45 …)
+    static final long FIRST_MS = 1797904200000L; // 첫 자동 확인: 2026-12-22 10:50 (한국 시간)
+    static final long INTERVAL_MS = 30L * 60 * 1000; // 그 뒤 자동 확인 주기: 30분 (10:50 · 11:20 · 11:50 …)
     static final int MAX_TRIES = 3; // 새 버전이 이만큼 연달아 켜지지 못하면 되돌린다
     static final String INDEX = "index.html";
 
     private final File blobs;
     private final File stateFile;
     private final JSONObject base;
+    private final String page; // 게임 레포에서 첫 화면으로 쓰는 파일. 앱 안에서는 늘 index.html이 된다 (제작용은 next.html)
     private final Http http;
     private JSONObject state;
     private volatile Map<String, String> active = new HashMap<>();
 
     LiveStore(File dir, JSONObject base, String appVersion, Http http) throws IOException {
         this.base = base;
+        this.page = base.optString("page", INDEX);
         this.http = http;
         this.blobs = new File(dir, "blobs");
         this.stateFile = new File(dir, "state.json");
@@ -190,6 +192,10 @@ class LiveStore {
                 String path = f.getString("path"), sha = f.getString("sha");
                 if (!"blob".equals(f.optString("type")) || skip(path)) continue;
                 if (!sha.matches("[0-9a-f]{40}")) throw new IOException("파일 목록이 이상함");
+                if (!page.equals(INDEX)) {
+                    if (path.equals(INDEX)) continue;
+                    if (path.equals(page)) path = INDEX;
+                }
                 if (path.equals(INDEX)) index = true;
                 if (sha.equals(baseFiles.optString(path))) continue;
                 plan.files.put(path, sha);
@@ -199,7 +205,7 @@ class LiveStore {
                     plan.bytes += f.optLong("size");
                 }
             }
-            if (!index) throw new IOException("게임 레포에 index.html이 없음");
+            if (!index) throw new IOException("게임 레포에 " + page + "이 없음");
         } catch (JSONException e) {
             throw new IOException("파일 목록을 읽지 못함", e);
         }
@@ -241,7 +247,7 @@ class LiveStore {
     }
 
     private void fetch(String commit, String path, String sha, Count count) throws IOException {
-        String url = "https://raw.githubusercontent.com/" + base.optString("repo") + "/" + commit + "/" + encPath(path);
+        String url = "https://raw.githubusercontent.com/" + base.optString("repo") + "/" + commit + "/" + encPath(path.equals(INDEX) ? page : path);
         IOException last = null;
         for (int i = 0; i < 3; i++) {
             if (Thread.currentThread().isInterrupted()) throw new IOException("중단됨");

@@ -1,7 +1,7 @@
 name: APK 빌드 · 릴리스
 
 # Actions 탭 › "APK 빌드 · 릴리스" › Run workflow 로만 실행한다 (자동 실행 없음)
-#   1) 게임 레포를 읽어(고치지 않음) prepare.sh로 www/를 만들고
+#   1) 게임 레포를 읽어(고치지 않음, 배포용 main · 제작용 베타 브랜치) prepare.sh로 www/를 만들고
 #   2) 릴리스 APK를 빌드해 고정 키로 서명한 뒤
 #   3) v<버전> 프리릴리스로 올린다
 # 종류: share(배포용, party.lm27.app) · dev(제작용, party.lm27.app.dev) · both(둘 다 한 릴리스에)
@@ -17,10 +17,6 @@ on:
       version:
         description: '버전 (예: 0.1.1-test). 태그는 v를 붙여 만든다'
         required: true
-      game_ref:
-        description: '게임 레포 브랜치 · 태그 · 커밋'
-        required: true
-        default: main
       kind:
         description: '만들 앱 (share 배포용 · dev 제작용 · both 둘 다)'
         type: choice
@@ -50,7 +46,10 @@ jobs:
     env:
       GAME_REPO: 2piece227/League-maneger-27   # 앱이 자동 업데이트를 받는 레포이기도 하다
       VERSION: ${{ inputs.version }}
-      GAME_REF: ${{ inputs.game_ref }}
+      # 앱마다 받는 게임 브랜치. 빌드할 때도, 자동 업데이트도 이 브랜치를 쓴다
+      SHARE_BRANCH: main                               # 배포용
+      DEV_BRANCH: claude/fervent-planck-qsjvs4         # 제작용 (베타)
+      DEV_PAGE: next.html                              # 베타 사이트의 첫 화면
       VCODE: ${{ github.run_number }}
       KIND: ${{ inputs.kind || 'both' }}
       SIGNING: ${{ inputs.signing || 'test' }}
@@ -63,12 +62,23 @@ jobs:
       - name: 앱 레포 받기
         uses: actions/checkout@v4
 
-      - name: 게임 레포 받기 (읽기만 함)
+      - name: 게임 받기 · 배포용 (읽기만 함)
+        if: inputs.kind != 'dev'
         uses: actions/checkout@v4
         with:
           repository: ${{ env.GAME_REPO }}
-          ref: ${{ env.GAME_REF }}
-          path: game
+          ref: ${{ env.SHARE_BRANCH }}
+          path: game-share
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: 게임 받기 · 제작용 (읽기만 함)
+        if: inputs.kind != 'share'
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ env.GAME_REPO }}
+          ref: ${{ env.DEV_BRANCH }}
+          path: game-dev
           fetch-depth: 1
           persist-credentials: false
 
@@ -88,11 +98,8 @@ jobs:
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0" > /dev/null
           echo "sdk.dir=$ANDROID_HOME" > android/local.properties
 
-      - name: 웹 파일 준비
-        run: |
-          npm ci
-          LM27_REPO="$GAME_REPO" ./prepare.sh "$GITHUB_WORKSPACE/game"
-          npx cap sync android
+      - name: 패키지 설치
+        run: npm ci
 
       - name: 앱 사진 만들기 (images/icon.png → 26장)
         run: |
@@ -100,15 +107,23 @@ jobs:
           "$RUNNER_TEMP/v/bin/pip" install -q pillow
           "$RUNNER_TEMP/v/bin/python" make-images.py
 
+      # 두 앱에 든 게임이 다르므로 한 앱씩 게임 파일을 넣고 빌드한다
       - name: 릴리스 APK 빌드
-        working-directory: android
         run: |
-          case "$KIND" in
-            share) T="assembleShareRelease" ;;
-            dev)   T="assembleDevRelease" ;;
-            *)     T="assembleShareRelease assembleDevRelease" ;;
-          esac
-          LM27_VERSION_CODE=$((100 + VCODE)) LM27_VERSION_NAME="$VERSION" ./gradlew $T --no-daemon
+          export LM27_VERSION_CODE=$((100 + VCODE)) LM27_VERSION_NAME="$VERSION" LM27_REPO="$GAME_REPO"
+          build() {   # $1 종류 · $2 gradle 작업 · $3 브랜치 · $4 첫 화면
+            [ "$KIND" = both ] || [ "$KIND" = "$1" ] || return 0
+            LM27_BRANCH="$3" LM27_PAGE="$4" ./prepare.sh "$GITHUB_WORKSPACE/game-$1"
+            npx cap sync android
+            (cd android && ./gradlew "$2" --no-daemon)
+            # 이 APK에 맞는 브랜치의 게임이 들었는지 확인
+            unzip -p "android/app/build/outputs/apk/$1/release/app-$1-release-unsigned.apk" assets/public/lm27-base.json \
+              | jq -e --arg b "$3" --arg c "$(git -C "game-$1" rev-parse HEAD)" '.branch == $b and .commit == $c' > /dev/null \
+              || { echo "::error::$1 APK에 다른 게임이 들어갔습니다"; exit 1; }
+            echo "GAME_NOTE_$1=$3 @ $(git -C "game-$1" rev-parse --short HEAD)" >> "$GITHUB_ENV"
+          }
+          build share assembleShareRelease "$SHARE_BRANCH" index.html
+          build dev assembleDevRelease "$DEV_BRANCH" "$DEV_PAGE"
 
       - name: 서명
         env:
@@ -148,7 +163,6 @@ jobs:
           rm -f "$J"
           [ -n "$APKS" ] || { echo "::error::빌드된 APK가 없습니다"; exit 1; }
           echo "APKS=$APKS" >> "$GITHUB_ENV"
-          echo "GAME_SHA=$(git -C game rev-parse --short HEAD)" >> "$GITHUB_ENV"
 
       - name: 릴리스 올리기
         env:
@@ -158,7 +172,7 @@ jobs:
           cat > notes.md <<NOTES
           LM27 안드로이드 앱 (오프라인 전용) ${VERSION}
 
-          - 게임: ${GAME_REPO} @ ${GAME_SHA} (${GAME_REF})
+          - 게임(${GAME_REPO}): 배포용 ${GAME_NOTE_share:-없음} · 제작용 ${GAME_NOTE_dev:-없음}
           - 앱 코드: ${GITHUB_SHA::7} · 버전 코드 $((100 + VCODE))
           - LM27-${VERSION}.apk = 배포용 (party.lm27.app) · LM27-dev-${VERSION}.apk = 제작용 (party.lm27.app.dev). 둘은 따로 설치되고 저장 데이터도 따로입니다.
           - 라이브 서버(lm27.party · Supabase)에 접속하지 않습니다. 게임 업데이트를 받을 때만 GitHub에 접속합니다. 로그인 · 클라우드 세이브 · 온라인 대련은 꺼져 있습니다.

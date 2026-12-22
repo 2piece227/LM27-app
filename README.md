@@ -29,21 +29,23 @@ echo "sdk.dir=/path/to/android-sdk" > android/local.properties
 
 ## 게임 자동 업데이트
 
-2026-12-22 10:45(한국 시간)부터 30분마다(10:45 · 11:15 · 11:45 …), 앱을 켜 둔 동안 게임 레포(`2piece227/League-maneger-27`)의 `main`을 확인해, **APK에 든 것과 다른 파일만** 받습니다. 받은 버전은 다음에 앱을 켤 때 적용됩니다. 설정 › 데이터 › **게임 업데이트**로 바로 확인할 수도 있습니다. 앱이 꺼져 있던 동안 밀린 확인은 다음에 켤 때 한 번 합니다.
+2026-12-22 10:50(한국 시간)부터 30분마다(10:50 · 11:20 · 11:50 …), 앱을 켜 둔 동안 게임 레포(`2piece227/League-maneger-27`)를 확인해, **APK에 든 것과 다른 파일만** 받습니다. 받은 버전은 다음에 앱을 켤 때 적용됩니다. 설정 › 데이터 › **게임 업데이트**로 바로 확인할 수도 있습니다. 앱이 꺼져 있던 동안 밀린 확인은 다음에 켤 때 한 번 합니다.
 
-- `main`에 올리면 곧 모든 앱에 배포됩니다. 작업 중인 코드는 다른 브랜치에 두세요.
+- **배포용은 `main`, 제작용은 베타(`claude/fervent-planck-qsjvs4`)** 를 받습니다. `main`에 올리면 곧 모든 배포용 앱에 배포됩니다.
+- 제작용은 베타 사이트처럼 `next.html`을 첫 화면으로 씁니다(`LM27_PAGE`). 베타 브랜치 이름이 바뀌면 `release-apk.yml`의 `DEV_BRANCH`를 고치고 APK를 새로 만들어야 합니다.
 - 30MB가 넘으면 저절로 받지 않고 알려 주기만 합니다.
 - 새 버전이 켜지는 동안 스크립트 오류가 나거나 3번 연달아 켜지지 못하면 이전 버전으로 되돌리고, 그 커밋은 다시 받지 않습니다. 켜진 뒤에 생기는 버그는 되돌리지 못합니다.
 - 게임 레포는 공개여야 하고, `index.html`은 맨 위 폴더에 있어야 합니다.
 - 앱 이름 · 아이콘 · 이 레포의 코드(`app-src` · `android`)를 바꿨을 때는 APK를 새로 만들어 설치해야 합니다.
-- 받는 레포 · 브랜치: `prepare.sh`의 `LM27_REPO` · `LM27_BRANCH`. 첫 확인 · 주기: `LiveStore.FIRST_MS` · `INTERVAL_MS`. 시험: `(cd android && ./gradlew :app:testShareDebugUnitTest)`
+- 받는 레포 · 브랜치: `release-apk.yml`의 `GAME_REPO` · `SHARE_BRANCH` · `DEV_BRANCH` (로컬 빌드는 `prepare.sh`의 `LM27_REPO` · `LM27_BRANCH`). 첫 확인 · 주기: `LiveStore.FIRST_MS` · `INTERVAL_MS`. 시험: `(cd android && ./gradlew :app:testShareDebugUnitTest)`
 
 ## 배포용 · 제작용 두 앱
 
-같은 코드로 두 앱을 만든다. 패키지가 달라 한 기기에 나란히 설치되고, 기기 저장 데이터도 따로다.
+같은 앱 코드로 두 앱을 만들고, 게임은 서로 다른 브랜치에서 받는다. 패키지가 달라 한 기기에 나란히 설치되고, 기기 저장 데이터도 따로다.
 
 | | 배포용 (share) | 제작용 (dev) |
 |---|---|---|
+| 게임 브랜치 | `main` | `claude/fervent-planck-qsjvs4` (베타) |
 | 패키지 | `party.lm27.app` | `party.lm27.app.dev` |
 | 앱 이름 | `android/app/src/main/res/values/strings.xml` | `android/app/src/dev/res/values/strings.xml` |
 | 아이콘 | `android/app/src/main/res/mipmap-*` | `android/app/src/dev/res/mipmap-*` (DEV 띠) |
@@ -53,7 +55,7 @@ echo "sdk.dir=/path/to/android-sdk" > android/local.properties
 제작용 패키지 이름은 `android/app/build.gradle`의 `productFlavors › dev`에서 정한다. 로컬 빌드: `./gradlew assembleShareRelease assembleDevRelease`
 
 ## 릴리스 자동 빌드 (GitHub Actions)
-Actions 탭 › **APK 빌드 · 릴리스** › **Run workflow**에서 버전(예: `0.1.1-test`)과 게임 레포 브랜치(기본 `main`)를 넣고 실행합니다. 게임 레포(`2piece227/League-maneger-27`)를 읽어 APK를 빌드하고, 고정 키로 서명해 `v<버전>` 릴리스로 올립니다. 버튼을 누를 때만 실행됩니다.
+Actions 탭 › **APK 빌드 · 릴리스** › **Run workflow**에서 버전(예: `0.1.1-test`)를 넣고 실행합니다. 게임 레포(`2piece227/League-maneger-27`)를 읽어 APK를 빌드하고, 고정 키로 서명해 `v<버전>` 릴리스로 올립니다. 버튼을 누를 때만 실행됩니다.
 
 **서명**: 기본은 `test`(시험용)로, 비밀번호 없이 바로 빌드됩니다. 대신 빌드마다 키가 달라 새 APK로 덮어 설치할 수 없고, 앱을 지우고 다시 설치해야 합니다. 다른 사람에게 나눠 줄 때는 아래 키를 준비하고 `release`를 고르세요.
 
